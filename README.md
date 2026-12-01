@@ -80,12 +80,13 @@ Each release is A/B tested against the last one under thresholds set before scor
 
 ## Repo
 
-`skills/metis/` is the skill, `PORTABLE_PROMPT.md` is the plain-markdown version, and `evals/` holds cases, keys and reports.
+`skills/metis/SKILL.md` is the entire skill as one self-contained file (paste it directly in tools without skill support), and `evals/` holds cases, keys and reports.
 
 ## Sources
 
 - call-site-first design: [SICP](https://sicp.sourceacademy.org/)
 - plain data over hierarchies, and performance designed in: Casey Muratori's Better Software Conference talks, ["The Big OOPs"](https://www.computerenhance.com/p/the-big-oops-anatomy-of-a-thirty) (2025) and ["The Root of the Root of All Evil"](https://www.youtube.com/watch?v=hpj6r6CjJf8) (2026)
+- data layout by live count and allocation discipline: [Cloudflare 1.1.1.1 DNS cache memory optimization](https://blog.cloudflare.com/dns-cache-memory-optimization-1111/)
 - typed domain state and unions: [Scott Wlaschin, *Domain Modeling Made Functional*](https://pragprog.com/titles/swdddf/domain-modeling-made-functional/)
 - parse, don't validate: [Alexis King](https://lexi-lambda.github.io/blog/2019/11/05/parse-don-t-validate/)
 - assertions and negative space: [TigerStyle](https://github.com/tigerbeetle/tigerbeetle/blob/main/docs/TIGER_STYLE.md)
