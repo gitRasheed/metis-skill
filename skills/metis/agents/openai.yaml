@@ -1,4 +1,0 @@
-interface:
-  display_name: "Metis"
-  short_description: "Plain-data coding style with testing and verification"
-  default_prompt: "Use $metis to implement, refactor, review, test, or verify this coding task."
