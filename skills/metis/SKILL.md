@@ -59,7 +59,7 @@ Apply these defaults quietly. Code, comments, commit messages, and written repor
 1. Spend test effort where breakage is costly: parsers, state machines, business rules, transformations, integration seams, and failure paths. Skip trivial getters and passthroughs.
 2. Prefer integration, contract, or acceptance tests over unit tests that mirror implementation details, so a refactor does not force a test rewrite. When a fast path or shortcut stands in for a plain path, compare their results and errors on hand-picked edge cases, including one where only data the plain path skips would fail, and fall back where they might differ.
 3. Write each case directly, one behavior per test, with no loops or branching in the test body, so a failure shows what broke. Use a parameterized test only when many cases share one shape and it beats writing them out.
-4. Tests encode the real contract; change a test only when the expected behavior really changed. When you write a verifier, lint, CI gate, or counter, plant one violation and confirm it fails for that reason.
+4. Tests encode the real contract; change a test only when the expected behavior really changed. When you write a verifier, lint, CI gate, or counter, plant a violation that only the intended check would catch and confirm it fails for that reason.
 5. Make async tests and races wait on an explicit signal, never a fixed sleep. Keep a timeout only as a failsafe.
 6. Treat tests you wrote while exploring as scaffolding. Before committing, keep the ones that guard stable behavior or a real regression, in the repo's test style, and delete the rest. Don't re-test behavior the change didn't touch.
 
