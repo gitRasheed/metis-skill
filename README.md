@@ -92,4 +92,4 @@ Each release is A/B tested against the last one under thresholds set before scor
 - assertions and negative space: [TigerStyle](https://github.com/tigerbeetle/tigerbeetle/blob/main/docs/TIGER_STYLE.md)
 - deep modules, defining errors out of existence: [John Ousterhout, *A Philosophy of Software Design*](https://web.stanford.edu/~ouster/cgi-bin/book.php)
 - replay-safe effects: [Eric Normand, *Grokking Simplicity*](https://grokkingsimplicity.com/)
-- minimal test logic: [ThePrimeagen's Boot.dev testing lecture](https://youtu.be/FknTw9bJsXM?t=2500)
+- minimal test logic: [ThePrimeagen](https://youtu.be/FknTw9bJsXM?t=2500)
