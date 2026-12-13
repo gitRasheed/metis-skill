@@ -29,19 +29,11 @@ function tick(dt) {
 
 Add a slider, a dropdown or an animated background to the menu. The game loop stays exactly the same.
 
-## Install and use
+## Install
 
 ```bash
 npx skills add https://github.com/gitRasheed/metis-skill --skill metis -g
 ```
-
-Add `-a codex` or `-a claude-code` to install for one agent. Invoke it with `$metis` or `/metis`.
-
-```text
-$metis Review this diff. What would I have to change to add another menu control?
-```
-
-Metis covers API design, data and state, control flow, tests, performance and code review. Your task and the project’s conventions take precedence.
 
 <details>
 <summary>Sources</summary>
