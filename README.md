@@ -2,33 +2,6 @@
 
 [Metis](skills/metis/SKILL.md) is a software design and code review skill for coding agents. It judges a design by what the next change costs.
 
-## Why does the volume slider freeze when I pause the game?
-
-**Before.** Every new menu control needs an exception in the game loop. Someone forgot the slider.
-
-```js
-function tick(dt) {
-  for (const item of scene) {
-    if (paused && !(item instanceof Button) && !(item instanceof Cursor)) {
-      continue
-    }
-    item.update(dt)
-  }
-}
-```
-
-**After.** Keep the menu and the game world in separate lists. Pause the world.
-
-```js
-function tick(dt) {
-  for (const control of menu) control.update(dt)
-  if (paused) return
-  for (const actor of world) actor.update(dt)
-}
-```
-
-Add a slider, a dropdown or an animated background to the menu. The game loop stays exactly the same.
-
 ## Install
 
 ```bash
