@@ -2,6 +2,22 @@
 
 [Metis](skills/metis/SKILL.md) is a software design and code review skill for coding agents. It judges a design by what the next change costs.
 
+It encourages agents to design APIs from the caller's perspective, keep data and behavior separate, and write tests that survive refactoring. During review, it traces problems back to their cause and suggests concrete fixes.
+
+## What Metis does for your codebase
+
+Your upload handler, rate limiter and cleanup job all check `if (plan === "pro")`.
+
+Metis encourages defining the limits once, so each feature reads the value it needs. Adding a Team plan then becomes a one-line change.
+
+```diff
+ const limits = {
+   free: { uploadMB:  10, requestsPerMinute:  60, keepDays:   7 },
+   pro:  { uploadMB: 100, requestsPerMinute: 300, keepDays:  90 },
++  team: { uploadMB: 500, requestsPerMinute: 900, keepDays: 365 },
+ }
+```
+
 ## Install
 
 ```bash
