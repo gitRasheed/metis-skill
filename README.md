@@ -1,70 +1,84 @@
 # Metis
 
-A coding-style skill for SOTA LLM agents. Frontier models already get the code right; Metis makes them write code a team can still read and extend a year later: plain data over class hierarchies, call sites that read like the product, simple control flow, input parsed once at the edge, and tests that show what they check.
-
-It's for people who let agents write substantial code in long-lived repos.
+[Metis](skills/metis/SKILL.md) is a skill for writing and reviewing code with an agent. It asks the agent to design APIs from the call site and judge a design by what it costs to make the next change.
 
 ## Before and after
 
-**Python: I/O at the edge, logic testable on plain values.**
+You rename `x` to `count` in a code editor. The language server returns two edits. The editor has already converted their ranges to integer offsets in the original string.
 
-```python
-# Before: queries, scoring and writes in one loop
-def refresh_recommendations(db, user_id):
-    profile = db.load_profile(user_id)
-    for row in db.load_candidates(user_id):
-        db.save_recommendation(user_id, row.id, score(row, profile))
-
-# After: a thin shell does I/O; ranking is a pure function
-def refresh_recommendations(store, user_id):
-    ranked = rank(store.profile(user_id), store.candidates(user_id))
-    store.replace_recommendations(user_id, ranked)
+```text
+Input      x + x
+Expected   count + count
+Actual     councount + x
 ```
 
-**Rust: exclusive states are an enum, not a struct of options.** The after is from [mathom](https://github.com/gitRasheed/mathom)'s scanner.
+### Before
 
-```rust
-// Before: every consumer decodes which fields are set
-struct ScanUpdate {
-    batch: Option<EntryBatch>,
-    error: Option<(NodeId, String)>,
-    progress: Option<ScanProgress>,
-    finished: bool,
-}
+```ts
+type Edit = { start: number; end: number; text: string }
 
-// After: one event, exactly one kind, matched exhaustively
-pub enum ScanEvent {
-    Batch(EntryBatch),
-    DirError { id: NodeId, message: String },
-    Progress(ScanProgress),
-    /// Always the final event, even when cancelled or failed.
-    Done(ScanStats),
+function applyEdits(doc: { text: string }, edits: Edit[]) {
+  for (const { start, end, text } of edits) {
+    doc.text = doc.text.slice(0, start) + text + doc.text.slice(end)
+  }
 }
 ```
 
-**C++: parse once, then trust the type.**
+The second `x` was at offset 4. After the first edit, offset 4 points to the last letter of `count`.
 
-```cpp
-// Before: raw strings re-checked wherever they're used
-void schedule(const std::map<std::string, std::string>& cfg);
+Applying the edits backwards would fix this case. Now add a preview, make the whole rename undoable in one step, and reject overlapping edits without changing the document.
 
-// After: one parser at the boundary
-struct Schedule { std::chrono::seconds interval; };
-std::expected<Schedule, ConfigError> parse_schedule(const RawConfig& cfg);
-void schedule(const Schedule& s);
+### After
+
+Start with the call site. The editor can show the proposed text before it writes anything. If the user accepts, the editor commits that same text as one undoable change.
+
+```ts
+const before = editor.text
+const edits = await renameAt(before, 0, "count")
+const after = applyEdits(before, edits)
+
+if (await preview(before, after)) {
+  if (editor.text !== before) throw new Error("Document changed during rename")
+  editor.replaceDocument(after)
+}
 ```
 
-## What it pushes toward
+`applyEdits` builds a new string in one pass over the sorted edits. The cursor always points into the original text. If an edit starts behind it, two edits overlap.
 
-- plain data and focused functions over behavior-heavy hierarchies
-- call-site-first APIs, with the shape of the work (data layout, I/O round trips) decided up front
-- ifs up, fors down
-- parsing at trust boundaries, atomic check-then-act, idempotent side effects
-- behavior-first tests with no logic in the test body
-- few comments, each saying why
-- lens-based code review that names structural fixes
+```ts
+function applyEdits(source: string, edits: readonly Edit[]): string {
+  const parts: string[] = []
+  let cursor = 0
 
-The repo's conventions and the task's scope win, and the agent applies all of this quietly: no rule citations in code, comments or commits.
+  const ordered = edits.toSorted((a, b) => a.start - b.start)
+  for (const { start, end, text } of ordered) {
+    if (start < cursor || end < start || end > source.length) {
+      throw new RangeError("Overlapping or invalid edits")
+    }
+    parts.push(source.slice(cursor, start), text)
+    cursor = end
+  }
+
+  parts.push(source.slice(cursor))
+  return parts.join("")
+}
+```
+
+You can test both the rename and the conflict rule without starting an editor or a language server.
+
+```ts
+import assert from "node:assert/strict"
+
+const edits = [
+  { start: 0, end: 1, text: "count" },
+  { start: 4, end: 5, text: "count" },
+]
+
+assert.equal(applyEdits("x + x", edits), "count + count")
+
+const conflicting = { start: 0, end: 1, text: "size" }
+assert.throws(() => applyEdits("x + x", [...edits, conflicting]), RangeError)
+```
 
 ## Install and use
 
@@ -72,24 +86,25 @@ The repo's conventions and the task's scope win, and the agent applies all of th
 npx skills add https://github.com/gitRasheed/metis-skill --skill metis -g
 ```
 
-Add `-a codex` or `-a claude-code` for a single agent; update with `npx skills update -g`. Metis loads on its own for features, refactors, design, performance work and reviews, and skips small fixes. Invoke it with `$metis` or `/metis` anytime.
+Add `-a codex` or `-a claude-code` to install for one agent. Invoke it with `$metis` or `/metis`.
 
-## Evals
+```text
+$metis Review the rename diff. What happens if I keep typing while the preview is open?
+```
 
-Each release is A/B tested against the last one under thresholds set before scoring. Early rounds (`evals/cases-v3/` to `cases-v6/`) showed the skill made models more correct. Frontier models now pass hidden tests either way, so `evals/cases-v7/` measures what's left: blinded "which codebase would you rather inherit" judging on Java and Python tasks, review depth against frozen keys, a noise scan, and cost. v1.4.0 holds v1.3.2's quality with a shorter, quieter text; [REPORT.md](evals/cases-v7/REPORT.md) has the numbers.
+In a review, Metis traces each finding through the code and gives the location, severity and a concrete fix. Your task and the project’s conventions take precedence.
 
-## Repo
+<details>
+<summary>Sources</summary>
 
-`skills/metis/SKILL.md` is the entire skill as one self-contained file (paste it directly in tools without skill support), and `evals/` holds cases, keys and reports.
+- [SICP](https://sicp.sourceacademy.org/) on designing from the call site
+- Casey Muratori on [object hierarchies](https://www.computerenhance.com/p/the-big-oops-anatomy-of-a-thirty) and [performance in software design](https://www.youtube.com/watch?v=hpj6r6CjJf8)
+- Cloudflare on [reducing memory use in the 1.1.1.1 DNS cache](https://blog.cloudflare.com/dns-cache-memory-optimization-1111/)
+- Scott Wlaschin, [*Domain Modeling Made Functional*](https://pragprog.com/titles/swdddf/domain-modeling-made-functional/)
+- Alexis King, [*Parse, Don’t Validate*](https://lexi-lambda.github.io/blog/2019/11/05/parse-don-t-validate/)
+- [TigerStyle](https://github.com/tigerbeetle/tigerbeetle/blob/main/docs/TIGER_STYLE.md) on assertions and invariants
+- John Ousterhout, [*A Philosophy of Software Design*](https://web.stanford.edu/~ouster/cgi-bin/book.php)
+- Eric Normand, [*Grokking Simplicity*](https://grokkingsimplicity.com/)
+- [ThePrimeagen](https://youtu.be/FknTw9bJsXM?t=2500) on keeping logic out of tests
 
-## Sources
-
-- call-site-first design: [SICP](https://sicp.sourceacademy.org/)
-- plain data over hierarchies, and performance designed in: Casey Muratori's Better Software Conference talks, ["The Big OOPs"](https://www.computerenhance.com/p/the-big-oops-anatomy-of-a-thirty) (2025) and ["The Root of the Root of All Evil"](https://www.youtube.com/watch?v=hpj6r6CjJf8) (2026)
-- data layout by live count and allocation discipline: [Cloudflare 1.1.1.1 DNS cache memory optimization](https://blog.cloudflare.com/dns-cache-memory-optimization-1111/)
-- typed domain state and unions: [Scott Wlaschin, *Domain Modeling Made Functional*](https://pragprog.com/titles/swdddf/domain-modeling-made-functional/)
-- parse, don't validate: [Alexis King](https://lexi-lambda.github.io/blog/2019/11/05/parse-don-t-validate/)
-- assertions and negative space: [TigerStyle](https://github.com/tigerbeetle/tigerbeetle/blob/main/docs/TIGER_STYLE.md)
-- deep modules, defining errors out of existence: [John Ousterhout, *A Philosophy of Software Design*](https://web.stanford.edu/~ouster/cgi-bin/book.php)
-- replay-safe effects: [Eric Normand, *Grokking Simplicity*](https://grokkingsimplicity.com/)
-- minimal test logic: [ThePrimeagen](https://youtu.be/FknTw9bJsXM?t=2500)
+</details>
