@@ -1,84 +1,37 @@
 # Metis
 
-[Metis](skills/metis/SKILL.md) is a skill for writing and reviewing code with an agent. It asks the agent to design APIs from the call site and judge a design by what it costs to make the next change.
+[Metis](skills/metis/SKILL.md) is a skill for coding agents. It covers API design, state, control flow, testing and code review.
 
-## Before and after
+## How did two people get seat 12A?
 
-You rename `x` to `count` in a code editor. The language server returns two edits. The editor has already converted their ranges to integer offsets in the original string.
+**Before**
 
-```text
-Input      x + x
-Expected   count + count
-Actual     councount + x
+```python
+if seats.is_free("12A"):
+    seats.book("12A", passenger)
+    send_confirmation(passenger, "12A")
 ```
 
-### Before
+Alice and Ben both pass `is_free` before either call to `book` runs. The last write wins, but both passengers get confirmation emails.
 
-```ts
-type Edit = { start: number; end: number; text: string }
+**After**
 
-function applyEdits(doc: { text: string }, edits: Edit[]) {
-  for (const { start, end, text } of edits) {
-    doc.text = doc.text.slice(0, start) + text + doc.text.slice(end)
-  }
-}
+```python
+booking = seats.try_book("12A", passenger)
+if booking is not None:
+    send_confirmation(booking)
 ```
 
-The second `x` was at offset 4. After the first edit, offset 4 points to the last letter of `count`.
+The caller now needs a booking to send a confirmation. With one row per seat, `try_book` can check availability and claim the seat in a single write.
 
-Applying the edits backwards would fix this case. Now add a preview, make the whole rename undoable in one step, and reject overlapping edits without changing the document.
-
-### After
-
-Start with the call site. The editor can show the proposed text before it writes anything. If the user accepts, the editor commits that same text as one undoable change.
-
-```ts
-const before = editor.text
-const edits = await renameAt(before, 0, "count")
-const after = applyEdits(before, edits)
-
-if (await preview(before, after)) {
-  if (editor.text !== before) throw new Error("Document changed during rename")
-  editor.replaceDocument(after)
-}
+```sql
+UPDATE seats
+SET passenger = :passenger
+WHERE seat = :seat AND passenger IS NULL
+RETURNING seat, passenger;
 ```
 
-`applyEdits` builds a new string in one pass over the sorted edits. The cursor always points into the original text. If an edit starts behind it, two edits overlap.
-
-```ts
-function applyEdits(source: string, edits: readonly Edit[]): string {
-  const parts: string[] = []
-  let cursor = 0
-
-  const ordered = edits.toSorted((a, b) => a.start - b.start)
-  for (const { start, end, text } of ordered) {
-    if (start < cursor || end < start || end > source.length) {
-      throw new RangeError("Overlapping or invalid edits")
-    }
-    parts.push(source.slice(cursor, start), text)
-    cursor = end
-  }
-
-  parts.push(source.slice(cursor))
-  return parts.join("")
-}
-```
-
-You can test both the rename and the conflict rule without starting an editor or a language server.
-
-```ts
-import assert from "node:assert/strict"
-
-const edits = [
-  { start: 0, end: 1, text: "count" },
-  { start: 4, end: 5, text: "count" },
-]
-
-assert.equal(applyEdits("x + x", edits), "count + count")
-
-const conflicting = { start: 0, end: 1, text: "size" }
-assert.throws(() => applyEdits("x + x", [...edits, conflicting]), RangeError)
-```
+If Alice gets there first, the database returns her booking. Ben’s update returns no row. Only Alice gets a confirmation.
 
 ## Install and use
 
@@ -89,10 +42,10 @@ npx skills add https://github.com/gitRasheed/metis-skill --skill metis -g
 Add `-a codex` or `-a claude-code` to install for one agent. Invoke it with `$metis` or `/metis`.
 
 ```text
-$metis Review the rename diff. What happens if I keep typing while the preview is open?
+$metis Review the booking flow. What happens if two people pick the same seat?
 ```
 
-In a review, Metis traces each finding through the code and gives the location, severity and a concrete fix. Your task and the project’s conventions take precedence.
+Metis follows the project’s conventions and stays within the scope of your change. In a review, it points to the relevant lines, explains what can go wrong and suggests a fix.
 
 <details>
 <summary>Sources</summary>
