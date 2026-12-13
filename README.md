@@ -6,17 +6,56 @@ It encourages agents to design APIs from the caller's perspective, keep data and
 
 ## What Metis does for your codebase
 
-Your upload handler, rate limiter and cleanup job all check `if (plan === "pro")`.
+You ask your agent to disable **Switch to Free** when a team exceeds the plan’s limits. It writes this.
 
-Metis encourages defining the limits once, so each feature reads the value it needs. Adding a Team plan then becomes a one-line change.
-
-```diff
- const limits = {
-   free: { uploadMB:  10, requestsPerMinute:  60, keepDays:   7 },
-   pro:  { uploadMB: 100, requestsPerMinute: 300, keepDays:  90 },
-+  team: { uploadMB: 500, requestsPerMinute: 900, keepDays: 365 },
- }
+```ts
+async function canSwitch(teamId: string, plan: Plan) {
+  const usage = await loadUsage(teamId)
+  return usage.members <= plan.seats && usage.projects <= plan.projects
+}
 ```
+
+If the button is the whole feature, I’d ship that.
+
+Now the pricing page needs to tell a team with **5 members and 7 projects** what it would take to switch to each plan.
+
+| Plan | Seats | Projects | What you need to do |
+| --- | ---: | ---: | --- |
+| Free | 3 | 3 | Remove 2 members and archive 4 projects |
+| Pro | 5 | 6 | Archive 1 project |
+| Team | 10 | 20 | Ready to switch |
+
+Calling `canSwitch` for each row loads the same usage data three times. Each call then throws away the numbers the page needs.
+
+Metis starts with the call site. Load usage once, then ask what the team needs to change for each plan.
+
+```ts
+const usage = await loadUsage(teamId)
+const options = plans.map(plan => ({
+  name: plan.name,
+  steps: stepsToSwitch(usage, plan),
+}))
+```
+
+That leaves a function you can test against every row in the table without a database.
+
+```ts
+type Usage = { members: number; projects: number }
+type Plan = { name: string; seats: number; projects: number }
+type Step = { action: "removeMembers" | "archiveProjects"; count: number }
+
+function stepsToSwitch(usage: Usage, plan: Plan) {
+  const steps: Step[] = []
+  const extraMembers = usage.members - plan.seats
+  const extraProjects = usage.projects - plan.projects
+
+  if (extraMembers > 0) steps.push({ action: "removeMembers", count: extraMembers })
+  if (extraProjects > 0) steps.push({ action: "archiveProjects", count: extraProjects })
+  return steps
+}
+```
+
+**The button is the right place to turn the answer into a boolean.** It checks `steps.length === 0`. The rest of the page still has the reasons.
 
 ## Install
 
