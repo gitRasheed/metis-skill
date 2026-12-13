@@ -1,115 +1,33 @@
 # Metis
 
-[Metis](skills/metis/SKILL.md) is a software design and code review skill for coding agents. It starts at the call site and judges a design by what the next feature costs.
+[Metis](skills/metis/SKILL.md) is a software design and code review skill for coding agents. It judges a design by what the next change costs.
 
-## Can you solve this maze in five moves?
+## Why does the volume slider freeze when I pause the game?
 
-You’re at `S`. Each arrow key sends you sliding across the ice until you hit a wall or reach the exit `E`.
-
-```text
-########
-#S...#.#
-#.#....#
-#...#..#
-#.#..E.#
-########
-```
-
-### Before
-
-The only way to find out where a move ends is to play it.
+**Before.** Every new menu control needs an exception in the game loop. Someone forgot the slider.
 
 ```js
-function onKey(direction) {
-  const step = offsets[direction]
-  while (board[player + step] !== "#") {
-    player += step
-    if (player === exit) break
-  }
-  drawPlayer(player)
-  if (player === exit) showVictory()
-}
-```
-
-A solver needs to explore moves the player never makes. Calling `onKey` would move the player, redraw the screen and possibly declare victory.
-
-### After
-
-The player and the solver need the same answer. Given a square and a direction, where do I land?
-
-```js
-function slide(position, direction) {
-  const step = offsets[direction]
-  while (position !== exit && board[position + step] !== "#") {
-    position += step
-  }
-  return position
-}
-```
-
-Now **replay**, **undo** and **search** all use the same movement rules.
-
-```js
-const replay = moves => moves.reduce(slide, start)
-const undo = moves => replay(moves.slice(0, -1))
-const nextMoves = position => directions.map(dir => [dir, slide(position, dir)])
-```
-
-Once the solver returns a path, **the logic for a hint button takes one line**.
-
-```js
-const hint = position => solve(position)?.[0]
-```
-
-<details>
-<summary>See the solver and the shortest route</summary>
-
-Run this with the three JavaScript blocks from **After**. The board is one string, so moving up or down changes the position by one row’s width.
-
-```js
-const rows = [
-  "########",
-  "#S...#.#",
-  "#.#....#",
-  "#...#..#",
-  "#.#..E.#",
-  "########",
-]
-const board = rows.join("")
-const start = board.indexOf("S")
-const exit = board.indexOf("E")
-const width = rows[0].length
-const offsets = { left: -1, right: 1, up: -width, down: width }
-const directions = Object.keys(offsets)
-
-function solve(from) {
-  const queue = [[from, []]]
-  const seen = new Set([from])
-
-  for (const [position, path] of queue) {
-    if (position === exit) return path
-
-    for (const [dir, next] of nextMoves(position)) {
-      if (seen.has(next)) continue
-      seen.add(next)
-      queue.push([next, [...path, dir]])
+function tick(dt) {
+  for (const item of scene) {
+    if (paused && !(item instanceof Button) && !(item instanceof Cursor)) {
+      continue
     }
+    item.update(dt)
   }
-  return null
 }
-
-const solution = solve(start)
-console.log(solution)
-console.assert(replay(solution) === exit)
-console.assert(slide(undo(solution), solution.at(-1)) === exit)
-console.assert(hint(start) === "right")
 ```
 
-**Right → Down → Left → Down → Right.** Breadth-first search tries shorter paths first.
+**After.** Keep the menu and the game world in separate lists. Pause the world.
 
-</details>
+```js
+function tick(dt) {
+  for (const control of menu) control.update(dt)
+  if (paused) return
+  for (const actor of world) actor.update(dt)
+}
+```
 
-**The next feature.** Put rough ice two squares to the right of `S`. It stops you mid-slide. Add that rule to `slide` and the solver finds a three-move route. Replay, undo and hints all work unchanged.
+Add a slider, a dropdown or an animated background to the menu. The game loop stays exactly the same.
 
 ## Install and use
 
@@ -120,7 +38,7 @@ npx skills add https://github.com/gitRasheed/metis-skill --skill metis -g
 Add `-a codex` or `-a claude-code` to install for one agent. Invoke it with `$metis` or `/metis`.
 
 ```text
-$metis Review this diff. If we added rough ice, how many places would need to change?
+$metis Review this diff. What would I have to change to add another menu control?
 ```
 
 Metis covers API design, data and state, control flow, tests, performance and code review. Your task and the project’s conventions take precedence.
